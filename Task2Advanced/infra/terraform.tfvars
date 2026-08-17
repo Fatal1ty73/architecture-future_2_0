@@ -1,0 +1,9 @@
+zone               = "ru-central1-d"
+vm_name            = "future20-ci-app"
+cores              = 2
+memory_gb          = 4
+boot_disk_image_id = "fd806c8slu9j1pa87msc"
+data_disk_size_gb  = 20
+subnet_id          = "fl87q1lnprvdlnb7fsfm"
+ssh_user           = "ubuntu"
+ssh_public_key     = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICiPlaceholderPublicKeyReplaceMe0000000 ci@future20"
