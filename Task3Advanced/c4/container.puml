@@ -1,0 +1,64 @@
+@startuml container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Целевая архитектура "Будущее 2.0" (горизонт 3 года) - Container Diagram
+
+Person(analyst, "Бизнес-пользователь домена")
+Person(dataEngineer, "Data Product Owner / инженер домена")
+
+System_Boundary(future20, "Платформа данных и событий Будущее 2.0") {
+
+  Container(portal, "Self-service портал", "Web SPA", "Конструктор отчетов, каталог витрин, управление доступом")
+  Container(semanticApi, "Semantic / Query API", "REST/GraphQL", "Единый доступ к доменным data-продуктам с учетом прав доступа")
+  Container(catalog, "Каталог данных и схем", "Data Catalog + Schema Registry", "Реестр доменных событий, схем, владельцев данных, DLQ")
+  Container(iam, "IAM / SSO", "Identity Provider", "Аутентификация, роли и уровни доступа по доменам")
+
+  Container(eventBackbone, "Event Backbone", "Kafka-совместимая шина событий", "Публикация и подписка на доменные события, партиционирование по доменам")
+  Container(streamProcessing, "Потоковая обработка", "Stream processing / CDC", "Трансформация событий, потоковые витрины, DLQ-обработка")
+
+  ContainerDb(patientDomainStore, "Data-продукт: Пациентский поток", "Доменное хранилище", "Агрегаты визитов, потоков и очередей (без медкарт)")
+  ContainerDb(fintechDomainStore, "Data-продукт: Финансы", "Доменное хранилище", "Кредиты, счета, платежи")
+  ContainerDb(aiDomainStore, "Data-продукт: ИИ-метрики", "Доменное хранилище", "Метаданные исследований ИИ, метрики качества моделей")
+  ContainerDb(partnerDomainStore, "Data-продукт: Партнерская сеть", "Доменное хранилище", "Фарма-партнеры и производитель оборудования")
+
+  Container(acl, "Антикоррупционный слой", "ACL / адаптеры", "Изолирует события платформы от специфики легаси-систем")
+}
+
+System(clinicalSystem, "Клиническая ИС клиники")
+System(aiServices, "ИИ-сервисы")
+System(fintech, "Финтех-платформа")
+System_Ext(pharma, "Партнеры: фарма")
+System_Ext(deviceVendor, "Партнеры: производитель оборудования")
+System(legacyDwh, "Легаси DWH (MS SQL Server)", "Мост совместимости, выводится из эксплуатации к финальному этапу")
+System(esbCamel, "ESB Apache Camel", "Мост совместимости для точечных синхронных интеграций на переходный период")
+
+Rel(analyst, portal, "Строит и просматривает отчеты", "HTTPS")
+Rel(portal, iam, "Проверяет права доступа")
+Rel(portal, semanticApi, "Запрашивает данные витрин", "HTTPS/JSON")
+Rel(semanticApi, catalog, "Проверяет доступность и схему данных")
+Rel(semanticApi, patientDomainStore, "Читает")
+Rel(semanticApi, fintechDomainStore, "Читает")
+Rel(semanticApi, aiDomainStore, "Читает")
+Rel(semanticApi, partnerDomainStore, "Читает")
+
+Rel(dataEngineer, catalog, "Регистрирует события и схемы домена")
+
+Rel(clinicalSystem, eventBackbone, "Публикует бизнес-события пациентского потока", "события")
+Rel(aiServices, eventBackbone, "Публикует события завершения исследований", "события")
+Rel(fintech, eventBackbone, "Публикует финансовые события", "события")
+Rel(pharma, acl, "Поставки, назначения", "API")
+Rel(deviceVendor, acl, "Телеметрия оборудования", "API")
+Rel(acl, eventBackbone, "Публикует нормализованные доменные события")
+
+Rel(eventBackbone, streamProcessing, "Потоки событий по доменам")
+Rel(streamProcessing, patientDomainStore, "Материализует витрины")
+Rel(streamProcessing, fintechDomainStore, "Материализует витрины")
+Rel(streamProcessing, aiDomainStore, "Материализует витрины")
+Rel(streamProcessing, partnerDomainStore, "Материализует витрины")
+Rel(streamProcessing, catalog, "Регистрирует фактические схемы событий")
+
+Rel(legacyDwh, streamProcessing, "CDC исторических данных (мост совместимости)", "Debezium")
+Rel(esbCamel, eventBackbone, "Точечные синхронные интеграции на переходный период (сокращаются к финальному этапу)")
+
+SHOW_LEGEND()
+@enduml

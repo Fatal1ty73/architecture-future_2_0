@@ -1,0 +1,111 @@
+name: Terraform (Task2Advanced)
+
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Task2Advanced/infra/**"
+      - "Task2Advanced/.github/workflows/terraform.yml"
+  pull_request:
+    paths:
+      - "Task2Advanced/infra/**"
+  workflow_dispatch:
+
+env:
+  TF_WORKING_DIR: Task2Advanced/infra
+  TF_VERSION: "1.9.0"
+  # Статический ключ доступа к bucket'у состояния в Yandex Object
+  # Storage - отдельный секрет, не пересекающийся с кредами облачного
+  # провайдера.
+  AWS_ACCESS_KEY_ID: ${{ secrets.TF_STATE_ACCESS_KEY }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.TF_STATE_SECRET_KEY }}
+  TF_VAR_yc_service_account_key_file: sa-key.json
+  TF_VAR_yc_cloud_id: ${{ secrets.YC_CLOUD_ID }}
+  TF_VAR_yc_folder_id: ${{ secrets.YC_FOLDER_ID }}
+
+jobs:
+  plan:
+    name: init / fmt / validate / plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Write service account key
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: echo '${{ secrets.YC_SA_KEY_JSON }}' > sa-key.json
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Format Check
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform validate
+
+      - name: Terraform Plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform plan -input=false -var-file=terraform.tfvars -out=tfplan
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.TF_WORKING_DIR }}/tfplan
+          retention-days: 5
+
+      - name: Remove service account key
+        if: always()
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: rm -f sa-key.json
+
+  apply:
+    name: apply (требует ручного approval)
+    needs: plan
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Environment "production" настраивается в Settings -> Environments
+    # с обязательным Required reviewer - без подтверждения ревьюером
+    # job не стартует. Это и есть "флаг approval" из задания.
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Write service account key
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: echo '${{ secrets.YC_SA_KEY_JSON }}' > sa-key.json
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform init -input=false
+
+      - name: Download plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.TF_WORKING_DIR }}
+
+      - name: Terraform Apply
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform apply -input=false -auto-approve tfplan
+
+      - name: Remove service account key
+        if: always()
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: rm -f sa-key.json

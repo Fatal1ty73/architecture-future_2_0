@@ -1,0 +1,32 @@
+@startuml component
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Целевая архитектура "Будущее 2.0" - Component Diagram: Event Backbone
+
+Container(acl, "Антикоррупционный слой", "ACL / адаптеры")
+Container(clinicalSystem, "Клиническая ИС / ИИ-сервисы / Финтех", "Системы-источники доменных событий")
+Container(streamProcessing, "Потоковая обработка", "Consumer-приложения доменов")
+Container(catalog, "Каталог данных и схем")
+
+Container_Boundary(eventBackbone, "Event Backbone") {
+  Component(ingestApi, "Event Ingest API", "REST/gRPC gateway", "Прием событий от доменов и внешних систем, валидация базового контракта")
+  Component(schemaValidator, "Schema Validator", "Компонент", "Проверка события на соответствие зарегистрированной схеме перед публикацией")
+  Component(broker, "Брокер событий", "Kafka-совместимый кластер", "Партиционированные топики по доменам, репликация, хранение журнала событий")
+  Component(dlq, "DLQ Handler", "Компонент", "Перенаправление и повторная обработка недоставленных/невалидных событий")
+  Component(schemaRegistryClient, "Schema Registry Client", "Компонент", "Регистрация и проверка версий схем событий")
+  Component(consumerGroupMgr, "Consumer Group Manager", "Компонент", "Управление подписками доменов-потребителей и offset'ами")
+}
+
+Rel(clinicalSystem, ingestApi, "Публикует доменное событие", "HTTPS/gRPC")
+Rel(acl, ingestApi, "Публикует нормализованное событие от легаси-систем и партнеров")
+Rel(ingestApi, schemaValidator, "Передает событие на валидацию")
+Rel(schemaValidator, schemaRegistryClient, "Запрашивает актуальную схему")
+Rel(schemaRegistryClient, catalog, "Синхронизирует реестр схем", "HTTPS")
+Rel(schemaValidator, broker, "Публикует валидное событие в топик домена")
+Rel(schemaValidator, dlq, "Направляет невалидное событие", "DLQ")
+Rel(dlq, catalog, "Регистрирует инцидент валидации")
+Rel(broker, consumerGroupMgr, "Отслеживает потребителей и offset'ы")
+Rel(consumerGroupMgr, streamProcessing, "Доставляет события подписанным доменам")
+
+SHOW_LEGEND()
+@enduml
